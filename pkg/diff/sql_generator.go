@@ -99,6 +99,10 @@ type (
 		oldAndNew[schema.CompositeType]
 	}
 
+	textSearchConfigDiff struct {
+		oldAndNew[schema.TextSearchConfig]
+	}
+
 	extensionDiff struct {
 		oldAndNew[schema.Extension]
 	}
@@ -152,6 +156,7 @@ type schemaDiff struct {
 	extensionDiffs            listDiff[schema.Extension, extensionDiff]
 	enumDiffs                 listDiff[schema.Enum, enumDiff]
 	compositeTypeDiffs        listDiff[schema.CompositeType, compositeTypeDiff]
+	textSearchConfigDiffs     listDiff[schema.TextSearchConfig, textSearchConfigDiff]
 	tableDiffs                listDiff[schema.Table, tableDiff]
 	indexDiffs                listDiff[schema.Index, indexDiff]
 	foreignKeyConstraintDiffs listDiff[schema.ForeignKeyConstraint, foreignKeyConstraintDiff]
@@ -250,6 +255,18 @@ func buildSchemaDiff(old, new schema.Schema) (schemaDiff, bool, error) {
 	})
 	if err != nil {
 		return schemaDiff{}, false, fmt.Errorf("diffing composite types: %w", err)
+	}
+
+	textSearchConfigDiffs, err := diffLists(old.TextSearchConfigs, new.TextSearchConfigs, func(old, new schema.TextSearchConfig, _, _ int) (textSearchConfigDiff, bool, error) {
+		return textSearchConfigDiff{
+			oldAndNew[schema.TextSearchConfig]{
+				old: old,
+				new: new,
+			},
+		}, false, nil
+	})
+	if err != nil {
+		return schemaDiff{}, false, fmt.Errorf("diffing text search configs: %w", err)
 	}
 
 	tableDiffs, err := diffLists(old.Tables, new.Tables, buildTableDiff)
@@ -366,6 +383,7 @@ func buildSchemaDiff(old, new schema.Schema) (schemaDiff, bool, error) {
 		extensionDiffs:            extensionDiffs,
 		enumDiffs:                 enumDiffs,
 		compositeTypeDiffs:        compositeTypeDiffs,
+		textSearchConfigDiffs:     textSearchConfigDiffs,
 		tableDiffs:                tableDiffs,
 		indexDiffs:                indexesDiff,
 		foreignKeyConstraintDiffs: foreignKeyConstraintDiffs,
@@ -621,6 +639,11 @@ func (s schemaSQLGenerator) Alter(diff schemaDiff) ([]Statement, error) {
 		return nil, fmt.Errorf("resolving composite type diff: %w", err)
 	}
 
+	textSearchConfigStatements, err := diff.textSearchConfigDiffs.resolveToSQLGroupedByEffect(&textSearchConfigSQLGenerator{})
+	if err != nil {
+		return nil, fmt.Errorf("resolving text search config diff: %w", err)
+	}
+
 	attachPartitionGenerator := newAttachPartitionSQLVertexGenerator(diff.new.Indexes, diff.tableDiffs.adds)
 	attachPartitionsPartialGraph, err := generatePartialGraph(legacyToNewSqlVertexGenerator[schema.Table, tableDiff](attachPartitionGenerator), diff.tableDiffs)
 	if err != nil {
@@ -740,7 +763,12 @@ func (s schemaSQLGenerator) Alter(diff schemaDiff) ([]Statement, error) {
 	// Composite types come after enums because their attributes may use enums.
 	statements = append(statements, compositeTypeStatements.Adds...)
 	statements = append(statements, compositeTypeStatements.Alters...)
+	// Text search configurations use dictionaries that extensions may provide, and indexes, columns and functions use
+	// them, so they are created after extensions and before the SQL graph.
+	statements = append(statements, textSearchConfigStatements.Adds...)
+	statements = append(statements, textSearchConfigStatements.Alters...)
 	statements = append(statements, graphStatements...)
+	statements = append(statements, textSearchConfigStatements.Deletes...)
 	statements = append(statements, compositeTypeStatements.Deletes...)
 	statements = append(statements, enumStatements.Deletes...)
 	statements = append(statements, extensionStatements.Deletes...)

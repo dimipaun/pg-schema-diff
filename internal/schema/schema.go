@@ -56,6 +56,7 @@ type Schema struct {
 	Extensions            []Extension
 	Enums                 []Enum
 	CompositeTypes        []CompositeType
+	TextSearchConfigs     []TextSearchConfig
 	Tables                []Table
 	Indexes               []Index
 	ForeignKeyConstraints []ForeignKeyConstraint
@@ -74,6 +75,7 @@ func (s Schema) Normalize() Schema {
 	s.Extensions = sortSchemaObjectsByName(s.Extensions)
 	s.Enums = sortSchemaObjectsByName(s.Enums)
 	s.CompositeTypes = sortSchemaObjectsByName(s.CompositeTypes)
+	s.TextSearchConfigs = sortSchemaObjectsByName(s.TextSearchConfigs)
 
 	var normTables []Table
 	for _, t := range sortSchemaObjectsByName(s.Tables) {
@@ -228,6 +230,20 @@ type CompositeTypeAttribute struct {
 	Type string
 	// Collation is empty if the attribute's type is not collatable
 	Collation SchemaQualifiedName
+}
+
+// TextSearchConfig is a text search configuration (CREATE TEXT SEARCH CONFIGURATION).
+type TextSearchConfig struct {
+	SchemaQualifiedName
+	Parser SchemaQualifiedName
+	// Mappings are sorted by token type.
+	Mappings []TextSearchConfigMapping
+}
+
+// TextSearchConfigMapping maps one of the parser's token types to the dictionaries consulted for it, in order.
+type TextSearchConfigMapping struct {
+	TokenType    string
+	Dictionaries []SchemaQualifiedName
 }
 
 type Table struct {
@@ -733,6 +749,13 @@ func (s *schemaFetcher) getSchema(ctx context.Context) (Schema, error) {
 		return Schema{}, fmt.Errorf("starting composite types future: %w", err)
 	}
 
+	textSearchConfigsFuture, err := concurrent.SubmitFuture(ctx, goroutineRunner, func() ([]TextSearchConfig, error) {
+		return s.fetchTextSearchConfigs(ctx)
+	})
+	if err != nil {
+		return Schema{}, fmt.Errorf("starting text search configs future: %w", err)
+	}
+
 	tablesFuture, err := concurrent.SubmitFuture(ctx, goroutineRunner, func() ([]Table, error) {
 		return s.fetchTables(ctx)
 	})
@@ -816,6 +839,11 @@ func (s *schemaFetcher) getSchema(ctx context.Context) (Schema, error) {
 		return Schema{}, fmt.Errorf("getting composite types: %w", err)
 	}
 
+	textSearchConfigs, err := textSearchConfigsFuture.Get(ctx)
+	if err != nil {
+		return Schema{}, fmt.Errorf("getting text search configs: %w", err)
+	}
+
 	tables, err := tablesFuture.Get(ctx)
 	if err != nil {
 		return Schema{}, fmt.Errorf("getting tables: %w", err)
@@ -866,6 +894,7 @@ func (s *schemaFetcher) getSchema(ctx context.Context) (Schema, error) {
 		Extensions:            extensions,
 		Enums:                 enums,
 		CompositeTypes:        compositeTypes,
+		TextSearchConfigs:     textSearchConfigs,
 		Tables:                tables,
 		Indexes:               indexes,
 		ForeignKeyConstraints: fkCons,
@@ -1005,6 +1034,54 @@ func (s *schemaFetcher) fetchCompositeTypes(ctx context.Context) ([]CompositeTyp
 	)
 
 	return compositeTypes, nil
+}
+
+func (s *schemaFetcher) fetchTextSearchConfigs(ctx context.Context) ([]TextSearchConfig, error) {
+	rawRows, err := s.q.GetTextSearchConfigs(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("GetTextSearchConfigs: %w", err)
+	}
+
+	// The query returns one row per (token type, dictionary), ordered by configuration, token type and dictionary
+	// order, or a single row with an empty token type for a configuration without mappings.
+	var configs []TextSearchConfig
+	for _, row := range rawRows {
+		name := SchemaQualifiedName{
+			SchemaName:  row.ConfigSchemaName,
+			EscapedName: EscapeIdentifier(row.ConfigName),
+		}
+		if len(configs) == 0 || configs[len(configs)-1].SchemaQualifiedName != name {
+			configs = append(configs, TextSearchConfig{
+				SchemaQualifiedName: name,
+				Parser: SchemaQualifiedName{
+					SchemaName:  row.ParserSchemaName,
+					EscapedName: EscapeIdentifier(row.ParserName),
+				},
+			})
+		}
+		if row.TokenType == "" {
+			continue
+		}
+		cfg := &configs[len(configs)-1]
+		if len(cfg.Mappings) == 0 || cfg.Mappings[len(cfg.Mappings)-1].TokenType != row.TokenType {
+			cfg.Mappings = append(cfg.Mappings, TextSearchConfigMapping{TokenType: row.TokenType})
+		}
+		mapping := &cfg.Mappings[len(cfg.Mappings)-1]
+		mapping.Dictionaries = append(mapping.Dictionaries, SchemaQualifiedName{
+			SchemaName:  row.DictionarySchemaName,
+			EscapedName: EscapeIdentifier(row.DictionaryName),
+		})
+	}
+
+	configs = filterSliceByName(
+		configs,
+		func(cfg TextSearchConfig) SchemaQualifiedName {
+			return cfg.SchemaQualifiedName
+		},
+		s.nameFilter,
+	)
+
+	return configs, nil
 }
 
 func (s *schemaFetcher) fetchTables(ctx context.Context) ([]Table, error) {
