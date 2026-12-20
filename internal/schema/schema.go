@@ -382,6 +382,8 @@ type (
 		ExprColumns []string
 		IsInvalid   bool
 		IsUnique    bool
+		// IsClustered is true for the index a table (or materialized view) is marked to CLUSTER ON.
+		IsClustered bool
 
 		Constraint *IndexConstraint
 
@@ -1269,6 +1271,7 @@ func (s *schemaFetcher) buildIndex(rawIndex queries.GetIndexesRow) Index {
 		GetIndexDefStmt: GetIndexDefStatement(rawIndex.DefStmt),
 		IsInvalid:       !rawIndex.IndexIsValid,
 		IsUnique:        rawIndex.IndexIsUnique,
+		IsClustered:     rawIndex.IndexIsClustered,
 
 		Constraint: indexConstraint,
 
