@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/stripe/pg-schema-diff/internal/pgdump"
-	"github.com/stripe/pg-schema-diff/internal/pgengine"
+	"github.com/dimipaun/pg-schema-diff/internal/pgdump"
+	"github.com/dimipaun/pg-schema-diff/internal/pgengine"
 )
 
 func (suite *cmdTestSuite) TestApplyCmd() {

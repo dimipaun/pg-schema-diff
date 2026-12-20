@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/stripe/pg-schema-diff/internal/schema"
+	"github.com/dimipaun/pg-schema-diff/internal/schema"
 )
 
 // compositeTypeSQLGenerator is a SQL generator for stand-alone composite types. Like enumSQLGenerator, it is a

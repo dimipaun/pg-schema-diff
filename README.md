@@ -1,3 +1,7 @@
+> **This branch is the fork pgcut builds on.** It is [stripe/pg-schema-diff](https://github.com/stripe/pg-schema-diff)
+> plus fixes proposed upstream (#331, #332, #333), under the module path `github.com/dimipaun/pg-schema-diff`.
+> Use upstream unless you need those fixes before they merge.
+
 # pg-schema-diff
 [![run_tests](https://github.com/stripe/pg-schema-diff/actions/workflows/run-tests.yaml/badge.svg)](https://github.com/stripe/pg-schema-diff/actions/workflows/run-tests.yaml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/stripe/pg-schema-diff)](https://goreportcard.com/report/github.com/stripe/pg-schema-diff)
