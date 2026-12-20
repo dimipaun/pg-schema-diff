@@ -1,5 +1,5 @@
 > **This branch is the fork pgcut builds on.** It is [stripe/pg-schema-diff](https://github.com/stripe/pg-schema-diff)
-> plus fixes proposed upstream (#331, #332, #333), under the module path `github.com/dimipaun/pg-schema-diff`.
+> plus fixes proposed upstream (#331, #332, #333, #334), under the module path `github.com/dimipaun/pg-schema-diff`.
 > Use upstream unless you need those fixes before they merge.
 
 # pg-schema-diff
